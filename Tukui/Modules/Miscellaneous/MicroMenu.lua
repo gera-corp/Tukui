@@ -55,6 +55,17 @@ function MicroMenu:HideAlerts()
 end
 
 function MicroMenu:AddHooks()
+	-- Not on clients with secret values: our lock in Blizzard's alert lock table (and
+	-- closing alerts from our code) is read by Blizzard's micro button alert code, which
+	-- then runs tainted. Opening the talent window evaluates those alerts right before it
+	-- shows every action bar grid, so the bars were updated tainted: blocked SetShown and
+	-- SetFrameStrata in combat ("Tukui has been blocked from an action"), then
+	-- "SetCooldown ... Secret values are only allowed during untainted execution".
+	-- Blizzard's alert bubbles stay.
+	if issecretvalue then
+		return
+	end
+
 	-- Prefer Blizzard's own switch: with alerts disabled they are never shown,
 	-- so nothing has to be closed (and nothing re-shows them).
 	if MainMenuMicroButton_SetAlertsEnabled then

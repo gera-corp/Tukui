@@ -19,7 +19,7 @@ function ActionBars:RemoveBackdropScripts(Button)
 	end
 
 	for _, Frame in ipairs({Button.Backdrop, Button.Shadow}) do
-		if Frame and Frame:GetScript("OnSizeChanged") then
+		if Frame then
 			Frame:SetScript("OnSizeChanged", nil)
 		end
 	end
