@@ -200,6 +200,7 @@ C["Misc"] = {
 	["TimerBarsHeight"] = 17,
 	["TimerBarsFontSize"] = 13,
 	["TimerBarsFont"] = "Tukui",
+	["TargetAlert"] = true,
 }
 
 C["Maps"] = {
@@ -225,6 +226,7 @@ C["NamePlates"] = {
 	["AggroColor4"] = {1, 0.2, 0.2},
 	["HighlightSize"] = 10,
 	["ColorThreat"] = false,
+	["ColorCreatureType"] = true,
 	["HealthTag"] = {
 		["Options"] = {
 			["None"] = "",

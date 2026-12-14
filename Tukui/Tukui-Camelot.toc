@@ -172,6 +172,7 @@ Modules\Miscellaneous\ExperienceBar.lua
 Modules\Miscellaneous\GameMenu.lua
 Modules\Miscellaneous\GarbageCollection.lua
 Modules\Miscellaneous\TimerBars.lua
+Modules\Miscellaneous\TargetAlert.lua
 Modules\Miscellaneous\Ghost.lua
 Modules\Miscellaneous\Grid.lua
 Modules\Miscellaneous\ItemLevel.lua

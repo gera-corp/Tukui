@@ -2,6 +2,69 @@ local T, C, L = unpack((select(2, ...)))
 
 local UnitFrames = T["UnitFrames"]
 
+-- Hostile mobs: health colored by creature type (UnitCreatureType's id, the same in
+-- every client language). Players, tapped mobs and mobs colored by threat keep their
+-- color. When the client keeps the type secret (WoW Forever can for units that aren't
+-- in the group) the plate keeps its usual color: a secret value can't pick a color.
+local CreatureTypeColors = {
+	[1] = {0.70, 0.45, 0.25}, -- Beast
+	[2] = {0.95, 0.55, 0.10}, -- Dragonkin
+	[3] = {0.65, 0.30, 0.85}, -- Demon
+	[4] = {0.25, 0.70, 0.95}, -- Elemental
+	[5] = {0.75, 0.70, 0.45}, -- Giant
+	[6] = {0.55, 0.80, 0.45}, -- Undead
+	[7] = {0.85, 0.25, 0.25}, -- Humanoid
+	[8] = {0.75, 0.75, 0.75}, -- Critter
+	[9] = {0.55, 0.65, 0.75}, -- Mechanical
+	[11] = {0.30, 0.85, 0.75}, -- Totem
+	[15] = {0.90, 0.45, 0.65}, -- Aberration
+}
+
+local function Known(Value)
+	if issecretvalue and issecretvalue(Value) then
+		return nil
+	end
+
+	return Value
+end
+
+function UnitFrames.ColorByCreatureType(Health, Unit)
+	if not C.NamePlates.ColorCreatureType or not Unit then
+		return
+	end
+
+	if Known(UnitIsPlayer(Unit)) ~= false or Known(UnitIsTapDenied(Unit)) ~= false then
+		return
+	end
+
+	local Reaction = Known(UnitReaction(Unit, "player"))
+
+	if not Reaction or Reaction > 3 then
+		return
+	end
+
+	if Health.colorThreat and Known(UnitThreatSituation("player", Unit)) then
+		return
+	end
+
+	local _, TypeID = UnitCreatureType(Unit)
+	local Color = CreatureTypeColors[Known(TypeID) or 0]
+
+	if not Color then
+		return
+	end
+
+	local R, G, B = Color[1], Color[2], Color[3]
+	local Background = Health.bg
+	local Multiplier = Background and Background.multiplier or 1
+
+	Health:SetStatusBarColor(R, G, B)
+
+	if Background then
+		Background:SetVertexColor(R * Multiplier, G * Multiplier, B * Multiplier)
+	end
+end
+
 function UnitFrames:Nameplates()
 	local HealthTexture = T.GetTexture(C["Textures"].NPHealthTexture)
 	local PowerTexture = T.GetTexture(C["Textures"].NPPowerTexture)
@@ -46,6 +109,7 @@ function UnitFrames:Nameplates()
 	Health.colorClass = true
 	Health.colorHealth = true
 	Health.colorThreat = C.NamePlates.ColorThreat
+	Health.PostUpdateColor = UnitFrames.ColorByCreatureType
 	Health.colorReaction = true
 
 	local Name = Health:CreateFontString(nil, "OVERLAY")

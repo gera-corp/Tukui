@@ -218,6 +218,8 @@ local Misc = function(self)
 	Window:CreateSlider("All", "Misc", "TimerBarsHeight", "Set timer bars height", 10, 40, 1)
 	Window:CreateSlider("All", "Misc", "TimerBarsFontSize", "Set timer bars font size", 8, 24, 1)
 	Window:CreateDropdown("All", "Misc", "TimerBarsFont", "Set timer bars font", "Font")
+	Window:CreateSection("Retail", "Target Alert")
+	Window:CreateSwitch("Retail", "Misc", "TargetAlert", "Alert and click-to-target bars for watched mobs (/ta)")
 end
 
 local Maps = function(self)
@@ -247,6 +249,7 @@ local NamePlates = function(self)
 	Window:CreateSlider("All", "NamePlates", "NotSelectedAlpha", "Set not selected nameplate alpha (%)", 0, 100, 1)
 	Window:CreateSlider("All", "NamePlates", "SelectedScale", "Set scaling of selected plate (%)", 100, 200, 1)
 	Window:CreateSwitch("All", "NamePlates", "OnlySelfDebuffs", "Display only our debuffs")
+	Window:CreateSwitch("All", "NamePlates", "ColorCreatureType", "Color hostile mobs by creature type (beast, undead, elemental...)")
 	Window:CreateColorSelection("All", "NamePlates", "HighlightColor", "Highlight texture color")
 
 	Window:CreateSection("All", "Threat indicator")
