@@ -23,6 +23,20 @@ local Pairs = {
 
 local Modifiers = {"", "SHIFT-", "CTRL-", "CTRL-SHIFT-", "ALT-", "ALT-SHIFT-", "ALT-CTRL-", "ALT-CTRL-SHIFT-"}
 
+-- Every key's counterparts on the other layout (` has two: Ё and ё)
+local Partners = {}
+
+for _, Pair in ipairs(Pairs) do
+	for _, Modifier in ipairs(Modifiers) do
+		local Key1, Key2 = Modifier .. Pair[1], Modifier .. Pair[2]
+
+		Partners[Key1] = Partners[Key1] or {}
+		Partners[Key2] = Partners[Key2] or {}
+		Partners[Key1][Key2] = true
+		Partners[Key2][Key1] = true
+	end
+end
+
 local Syncing = false
 local Pending = false
 
@@ -66,6 +80,19 @@ local Copy = function(Copies, Key, Command)
 	return true
 end
 
+-- Some other counterpart of Key (not Skip) still has Command: then Key's copy of it
+-- stays. Without this, ` (copy of ё) was removed for being out of step with an unbound Ё,
+-- then copied again from ё, and so on: the bindings were saved again every second.
+local HasOtherSource = function(Key, Skip, Command)
+	for Other in pairs(Partners[Key]) do
+		if Other ~= Skip and Action(Other) == Command then
+			return true
+		end
+	end
+
+	return false
+end
+
 -- Returns true when a binding was changed
 local SyncPair = function(Copies, Key1, Key2)
 	if Unsupported[Key1] or Unsupported[Key2] then
@@ -106,6 +133,10 @@ local SyncPair = function(Copies, Key1, Key2)
 
 	if Action2 == "" then
 		if Copy1 then
+			if HasOtherSource(Key1, Key2, Copy1) then
+				return false
+			end
+
 			-- the original binding was removed: remove its copy
 			SetBinding(Key1)
 			Copies[Key1] = nil
@@ -116,6 +147,10 @@ local SyncPair = function(Copies, Key1, Key2)
 		return true
 	elseif Action1 == "" then
 		if Copy2 then
+			if HasOtherSource(Key2, Key1, Copy2) then
+				return false
+			end
+
 			SetBinding(Key2)
 			Copies[Key2] = nil
 		else
