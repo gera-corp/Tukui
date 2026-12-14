@@ -107,7 +107,14 @@ local OnMouseUp = function(button, click)
 		end
 
 		if T.Retail or T.MoP then
-			GameTimeFrame_OnClick()
+			-- GameTimeFrame_OnClick can be missing (seen on WoW Forever build 71139)
+			if GameTimeFrame_OnClick and GameTimeFrame then
+				GameTimeFrame_OnClick(GameTimeFrame)
+			elseif ToggleCalendar then
+				ToggleCalendar()
+			elseif ToggleTimeManager then
+				ToggleTimeManager()
+			end
 		else
 			Stopwatch_Toggle()
 		end
