@@ -82,7 +82,7 @@ local TaintCheck = function(Quick)
 		end
 	end
 
-	for _, Name in ipairs({"ActionBarButtonEventsFrame", "ActionBarActionEventsFrame", "MainMenuBar", "MainActionBar", "MultiBarBottomLeft", "MultiBarBottomRight", "MultiBarRight", "MultiBarLeft", "MultiBar5", "MultiBar6", "MultiBar7", "StanceBar", "PetActionBar"}) do
+	for _, Name in ipairs({"ActionBarButtonEventsFrame", "ActionBarActionEventsFrame", "ActionBarButtonUpdateFrame", "ActionBarButtonRangeCheckFrame", "MainMenuBar", "MainActionBar", "MultiBarBottomLeft", "MultiBarBottomRight", "MultiBarRight", "MultiBarLeft", "MultiBar5", "MultiBar6", "MultiBar7", "StanceBar", "PetActionBar", "GameTooltip", "EventRegistry", "AssistedCombatManager"}) do
 		if _G[Name] then
 			pcall(CheckTable, _G[Name], Name, 1)
 		end
@@ -172,10 +172,11 @@ local TaintPrint = function()
 	end
 end
 
--- On clients with secret values the check also runs by itself (after loading screens, every
+-- Off by default (it scans a lot and causes stutter): /tukui taint watch turns it on or off.
+-- While on, on clients with secret values the check also runs by itself (after loading screens, every
 -- 30 seconds for the buttons and every 2 minutes in full, out of combat) and keeps the first finding of each kind in
 -- TukuiDatabase.TaintReport, so a report survives the /reload that fixes the bars.
-if issecretvalue then
+local StartTaintWatch = function()
 	local Reported = {}
 	local Recorder = CreateFrame("Frame")
 
@@ -227,6 +228,83 @@ if issecretvalue then
 	local LastStack, Stack = "", ""
 	local Noisy = {COMBAT_LOG_EVENT_UNFILTERED = true, UNIT_POWER_FREQUENT = true, UNIT_AURA = true, UNIT_HEALTH = true}
 
+	-- Everything tainted in the action bar code at the moment of the catch, in short: which
+	-- buttons already have a tainted action (shows where in Blizzard's button loop the taint
+	-- started) and every other tainted field (bars, Edit Mode settings...)
+	-- fields Tukui's skin puts on the buttons: Blizzard never reads them, just noise here
+	local SkinFields = {Backdrop = true, Checked = true, Highlight = true, Pushed = true, isSkinned = true, IsSkinned = true}
+
+	local Snapshot = function()
+		local Ok, Found = pcall(TaintCheck, true)
+
+		if not Ok or type(Found) ~= "table" then
+			return "?"
+		end
+
+		local Buttons, Others = {}, {}
+
+		for Addon, List in pairs(Found) do
+			for _, Where in ipairs(List) do
+				local ButtonName = Where:match("^([%w_]+)%[action%]$")
+
+				if ButtonName then
+					tinsert(Buttons, ButtonName)
+				elseif not Where:find("%[feedback_action%]$") and not Where:find("%[isFlyoutAction%]$") and not SkinFields[Where:match("%[([^%]]+)%]$") or ""] then
+					tinsert(Others, Where .. " (" .. Addon .. ")")
+				end
+			end
+		end
+
+		table.sort(Buttons)
+		table.sort(Others)
+
+		return ("actions: %s | other: %s"):format(table.concat(Buttons, " "), table.concat(Others, " ")):sub(1, 4000)
+	end
+
+	-- Inside Blizzard's slot change loop (each visible button's UpdateAction fires
+	-- ACTION_RANGE_CHECK_UPDATE right after writing its action): what went tainted since the
+	-- previous button. Blizzard writes in order, so at the catch these show what ran first
+	-- tainted between the last clean button and the first tainted one.
+	-- FirstDiffs: the first changes of the current loop (where the taint begins), LoopDiffs:
+	-- the last ones. Both start over every frame: a loop runs within one frame.
+	local PrevSet, LoopDiffs, FirstDiffs = nil, {}, {}
+
+	local TraceLoop = function(Slot)
+		local Ok, Found = pcall(TaintCheck, true)
+
+		if not Ok or type(Found) ~= "table" then
+			return
+		end
+
+		local Set, New = {}, {}
+
+		for Addon, List in pairs(Found) do
+			for _, Where in ipairs(List) do
+				Set[Where] = true
+
+				if PrevSet and not PrevSet[Where] then
+					tinsert(New, Where .. " (" .. Addon .. ")")
+				end
+			end
+		end
+
+		if PrevSet then
+			table.sort(New)
+
+			if #New > 0 and #FirstDiffs < 4 then
+				tinsert(FirstDiffs, "slot " .. tostring(Slot) .. ": " .. table.concat(New, " "))
+			end
+
+			tinsert(LoopDiffs, "slot " .. tostring(Slot) .. ": " .. (#New > 0 and table.concat(New, " ") or "-"))
+
+			while #LoopDiffs > 6 do
+				tremove(LoopDiffs, 1)
+			end
+		end
+
+		PrevSet = Set
+	end
+
 	local CheckWatch = function(Where)
 		for _, Name in ipairs(WatchButtons) do
 			local Button = _G[Name]
@@ -242,7 +320,7 @@ if issecretvalue then
 
 							-- kept apart from the report, so later reports can't push it out
 							TukuiDatabase.TaintFirst = TukuiDatabase.TaintFirst or {}
-							tinsert(TukuiDatabase.TaintFirst, date("%m/%d %H:%M:%S") .. " " .. (GetZoneText() or "") .. " FIRST " .. Name .. "[" .. Field .. "] by " .. (Addon or "?") .. " at " .. Where .. (InCombatLockdown() and " (combat)" or "") .. "; events before: " .. table.concat(RecentEvents, ", ") .. " || STACK NOW: " .. Stack .. " || STACK BEFORE (clean): " .. LastStack)
+							tinsert(TukuiDatabase.TaintFirst, date("%m/%d %H:%M:%S") .. " " .. (GetZoneText() or "") .. " FIRST " .. Name .. "[" .. Field .. "] by " .. (Addon or "?") .. " at " .. Where .. (InCombatLockdown() and " (combat)" or "") .. "; events before: " .. table.concat(RecentEvents, ", ") .. " || TAINTED NOW: " .. Snapshot() .. " || FIRST DIFFS: " .. table.concat(FirstDiffs, " ;; "):sub(1, 6000) .. " || LOOP DIFFS: " .. table.concat(LoopDiffs, " ;; "):sub(1, 6000) .. " || STACK NOW: " .. Stack .. " || STACK BEFORE (clean): " .. LastStack)
 						end
 
 						return
@@ -256,13 +334,34 @@ if issecretvalue then
 	end
 
 	Watcher:RegisterAllEvents()
-	Watcher:SetScript("OnEvent", function(_, Event)
+	Watcher:SetScript("OnEvent", function(_, Event, ...)
 		if not TukuiDatabase then
 			return
 		end
 
+		-- "Tukui has been blocked from an action only available to the Blizzard UI": keep
+		-- what was blocked and where, with the taint state at that moment
+		if Event == "ADDON_ACTION_BLOCKED" or Event == "ADDON_ACTION_FORBIDDEN" then
+			local Addon, Func = ...
+
+			TukuiDatabase.TaintBlocked = TukuiDatabase.TaintBlocked or {}
+
+			-- keep the newest records
+			while #TukuiDatabase.TaintBlocked >= 20 do
+				tremove(TukuiDatabase.TaintBlocked, 1)
+			end
+
+			do
+				tinsert(TukuiDatabase.TaintBlocked, date("%m/%d %H:%M:%S") .. " " .. (GetZoneText() or "") .. " " .. Event .. " " .. tostring(Addon) .. " " .. tostring(Func) .. (InCombatLockdown() and " (combat)" or "") .. "; events before: " .. table.concat(RecentEvents, ", ") .. " || TAINTED NOW: " .. Snapshot() .. " || STACK: " .. (debugstack(2, 30, 0) or ""))
+			end
+		end
+
 		if Event == "ACTION_RANGE_CHECK_UPDATE" or Event == "ACTIONBAR_SLOT_CHANGED" then
 			Stack = debugstack(2, 25, 0) or ""
+
+			if not Caught and Records < 20 and Stack:find("OnActionBarSlotChanged") then
+				TraceLoop((...))
+			end
 		else
 			Stack = ""
 		end
@@ -285,6 +384,10 @@ if issecretvalue then
 		if TukuiDatabase then
 			CheckWatch("frame update")
 		end
+
+		PrevSet = nil
+		wipe(FirstDiffs)
+		wipe(LoopDiffs)
 	end)
 
 	local Elapsed, Full = 0, 0
@@ -304,6 +407,20 @@ if issecretvalue then
 
 			-- the whole check (globals too) every 2 minutes, the buttons every 30 seconds
 			Record(Full % 4 ~= 0)
+		end
+	end)
+end
+
+if issecretvalue then
+	local Starter = CreateFrame("Frame")
+
+	-- a fresh login can load the saved variables after PLAYER_LOGIN
+	Starter:RegisterEvent("PLAYER_LOGIN")
+	Starter:RegisterEvent("VARIABLES_LOADED")
+	Starter:SetScript("OnEvent", function(self)
+		if TukuiDatabase and TukuiDatabase.TaintWatch then
+			self:UnregisterAllEvents()
+			StartTaintWatch()
 		end
 	end)
 end
@@ -470,6 +587,10 @@ T.SlashHandler = function(cmd)
 
 			EventTraceEnabled = true
 		end
+	elseif (arg1 == "taint" and arg2 == "watch" and issecretvalue) then
+		TukuiDatabase.TaintWatch = not TukuiDatabase.TaintWatch or nil
+
+		T.Print("Taint watch " .. (TukuiDatabase.TaintWatch and "on" or "off") .. ". Type /reload to apply.")
 	elseif (arg1 == "taint") then
 		TaintPrint()
 	elseif (arg1 == "move" or arg1 == "moveui") then
