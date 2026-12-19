@@ -343,6 +343,54 @@ function Tooltip:OnTooltipSetItem()
 	end
 end
 
+-- Chat link window (ItemRefTooltip): the icon of the linked item or spell on its left,
+-- easier to recognize at a glance than the name
+-- (after Blizzard's SetItemRef, run by a click on a chat link)
+function Tooltip.SetLinkIcon(Link)
+	local self = ItemRefTooltip
+	local Texture
+
+	if type(Link) == "string" and not IsSecret(Link) and self:IsShown() then
+		local Kind, ID = Link:match("^(%a+):(%d+)")
+
+		ID = tonumber(ID)
+
+		if Kind == "item" and ID then
+			Texture = (C_Item and C_Item.GetItemIconByID and C_Item.GetItemIconByID(ID)) or (GetItemIcon and GetItemIcon(ID))
+		elseif Kind == "spell" and ID then
+			Texture = C_Spell and C_Spell.GetSpellTexture and C_Spell.GetSpellTexture(ID)
+		end
+	end
+
+	local Icon = self.TukuiLinkIcon
+
+	if IsSecret(Texture) or not Texture then
+		if Icon then
+			Icon:Hide()
+		end
+
+		return
+	end
+
+	if not Icon then
+		Icon = CreateFrame("Frame", nil, self)
+		Icon:SetSize(38, 38)
+		Icon:SetPoint("TOPRIGHT", self, "TOPLEFT", -4, 0)
+		Icon:CreateBackdrop()
+		Icon:CreateShadow()
+
+		-- on the backdrop frame, above its background (which covers Icon's own layers)
+		Icon.Texture = Icon.Backdrop:CreateTexture(nil, "OVERLAY")
+		Icon.Texture:SetInside(Icon.Backdrop, 1, 1)
+		Icon.Texture:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+
+		self.TukuiLinkIcon = Icon
+	end
+
+	Icon.Texture:SetTexture(Texture)
+	Icon:Show()
+end
+
 function Tooltip:SetHealthValue(unit)
 	local IsDead = UnitIsDeadOrGhost(unit)
 	local Health, MaxHealth = UnitHealth(unit), UnitHealthMax(unit)
@@ -472,6 +520,10 @@ function Tooltip:PlaceDefaultContainer()
 end
 
 function Tooltip:AddHooks()
+	if ItemRefTooltip and type(SetItemRef) == "function" then
+		hooksecurefunc("SetItemRef", self.SetLinkIcon)
+	end
+
 	-- Not on clients with secret values: Blizzard's action buttons anchor their tooltip
 	-- through these functions while they update (mouse over a button), and after a hook the
 	-- rest of the update runs tainted: every button's action and cooldown go tainted and
