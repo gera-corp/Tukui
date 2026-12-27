@@ -65,6 +65,8 @@ local OTHER_TARGET_ALPHA = 0.45
 local BAR_SPACING = 3
 local GROUP_SPACING = 8
 local CLEAR_DELAY = 0.3
+-- After losing the target, how long its nameplate going away still means it died
+local CLEAR_WINDOW = 2
 
 -- A debuff that didn't land: the target answers our cast with one of these UNIT_COMBAT
 -- events (the "Immune" / "Resist" combat text). Misses, dodges and parries aren't
@@ -72,6 +74,9 @@ local CLEAR_DELAY = 0.3
 local NOT_APPLIED = {IMMUNE = true, RESIST = true, EVADE = true, REFLECT = true}
 -- How long after the cast such an event still belongs to it (projectile travel time)
 local NOT_APPLIED_WINDOW = 1.5
+-- Only used solo: UNIT_COMBAT doesn't say whose spell it was, and in a group (raid bosses
+-- resist and are immune to other players' spells all the time) it dropped bars of debuffs
+-- that were on the boss.
 
 -- Size and font come from the Tukui settings (Misc > Timer Bars), read on Enable
 local BarWidth, BarHeight, HeaderHeight, FontPath, FontSize, FontFlag
@@ -300,15 +305,20 @@ end
 function TimerBars:Refresh()
 	local Now = GetTime()
 	local HasTarget = UnitExists("target")
-	local ClearTarget
+	local ClearTarget, ClearAlways
 
-	-- Dead target: still targeted as a corpse, or gone for good (see OnTargetChanged)
+	-- Dead target: still targeted as a corpse, or gone for good (see OnTargetChanged).
+	-- A lost target only counts as dead once its nameplate is gone (or dead): switching
+	-- targets (or clicking the ground) leaves the old mob's nameplate there, and its bars
+	-- stay. Without a known nameplate the group goes, as before.
 	if HasTarget and UnitIsDead("target") then
-		ClearTarget = self.TargetID
+		ClearTarget, ClearAlways = self.TargetID, true
 	elseif self.PendingClear and Now >= self.PendingClearAt then
-		ClearTarget = not HasTarget and self.PendingClear or nil
-		Debug("pending check: target", HasTarget, "-> clear", ClearTarget)
-		self.PendingClear = nil
+		ClearTarget = self.PendingClear
+
+		if Now >= self.PendingClearAt + CLEAR_WINDOW then
+			self.PendingClear = nil
+		end
 	end
 
 	RemoveExpired(self.Hawks, Now)
@@ -320,7 +330,14 @@ function TimerBars:Refresh()
 
 		local Dead = Group.Dead or (Group.Plate and UnitIsDead(Group.Plate))
 
-		if #Group.Timers == 0 or Dead or (ClearTarget and Group.TargetID == ClearTarget) then
+		local Lost = ClearTarget and Group.TargetID == ClearTarget
+			and (ClearAlways or not Group.Plate or not UnitExists(Group.Plate))
+
+		if Lost then
+			Debug("lost target's group removed, plate", Group.Plate or "none")
+		end
+
+		if #Group.Timers == 0 or Dead or Lost then
 			table.remove(self.Groups, i)
 		end
 	end
@@ -546,7 +563,7 @@ end
 function TimerBars:OnCombatText(action)
 	local Last = self.LastDebuff
 
-	if not Last or not NotSecret(action) or not NOT_APPLIED[action] then
+	if not Last or not NotSecret(action) or not NOT_APPLIED[action] or IsInGroup() then
 		return
 	end
 
