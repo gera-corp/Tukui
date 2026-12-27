@@ -4,8 +4,8 @@ local DataText = T["DataTexts"]
 local Popups = T["Popups"]
 
 -- IsChatAFK/IsChatDND are gone on modern clients
-local IsChatAFK = IsChatAFK or function() return UnitIsAFK("player") end
-local IsChatDND = IsChatDND or function() return UnitIsDND("player") end
+local IsChatAFK = IsChatAFK or function() return T.IsAFK("player") end
+local IsChatDND = IsChatDND or function() return T.IsDND("player") end
 local BattleNetTable = {}
 local FriendsTable = {}
 local Games = {

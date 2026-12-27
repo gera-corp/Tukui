@@ -51,7 +51,7 @@ function Tooltip:GetTextColor(unit)
 
 	if (UnitIsPlayer(unit)) then
 		local Class = select(2, UnitClass(unit))
-		local Color = T.Colors.class[Class]
+		local Color = not (issecretvalue and issecretvalue(Class)) and Class and T.Colors.class[Class]
 
 		if (not Color) then
 			return
@@ -142,9 +142,9 @@ function Tooltip:OnTooltipSetUnit()
 	end
 
 	if (UnitIsPlayer(Unit) and UnitIsFriend("player", Unit)) then
-		if (UnitIsAFK(Unit)) then
+		if T.IsAFK(Unit) then
 			self:AppendText((" %s"):format(CHAT_FLAG_AFK))
-		elseif UnitIsDND(Unit) then
+		elseif T.IsDND(Unit) then
 			self:AppendText((" %s"):format(CHAT_FLAG_DND))
 		end
 	end

@@ -189,8 +189,15 @@ function UnitFrames:UpdateNameplateClassIcon()
 	if UnitIsPlayer(self.unit) then
 		local Class = select(2, UnitClass(self.unit))
 
-		if Class then
-			local Left, Right, Top, Bottom = unpack(CLASS_ICON_TCOORDS[Class])
+		-- the class of other players can be secret: it can't be looked up in a table
+		if issecretvalue and issecretvalue(Class) then
+			Class = nil
+		end
+
+		local Coords = Class and CLASS_ICON_TCOORDS[Class]
+
+		if Coords then
+			local Left, Right, Top, Bottom = unpack(Coords)
 
 			-- Remove borders on icon
 			Left = Left + (Right - Left) * 0.075
@@ -200,6 +207,9 @@ function UnitFrames:UpdateNameplateClassIcon()
 
 			self.ClassIcon.Texture:SetTexCoord(Left, Right, Top, Bottom)
 			self.ClassIcon:SetAlpha(1)
+		else
+			-- unknown class: no icon rather than the previous player's
+			self.ClassIcon:SetAlpha(0)
 		end
 	else
 		self.ClassIcon:SetAlpha(0)

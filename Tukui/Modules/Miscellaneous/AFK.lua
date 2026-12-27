@@ -104,7 +104,7 @@ function AFK:OnEvent(event, ...)
 
 	if InCombatLockdown() or CinematicFrame:IsShown() or MovieFrame:IsShown() then return end
 
-	if (UnitIsAFK("player")) then
+	if T.IsAFK("player") then
 		self:SetAFK(true)
 	else
 		self:SetAFK(false)
@@ -168,7 +168,7 @@ function AFK:Create()
 	self:RegisterEvent("ZONE_CHANGED")
 	self:SetScript("OnEvent", self.OnEvent)
 
-	UIParent:HookScript("OnShow", function(self) if UnitIsAFK("player") then SendChatMessage("", "AFK") AFK:SetAFK(false) end end)
+	UIParent:HookScript("OnShow", function(self) if T.IsAFK("player") then SendChatMessage("", "AFK") AFK:SetAFK(false) end end)
 
 	self.Frame = Frame
 	self.PanelTop = TopPanel

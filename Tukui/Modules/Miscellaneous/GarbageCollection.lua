@@ -21,7 +21,7 @@ function GarbageCollection:OnEvent(event, unit)
 			return
 		end
 
-		if UnitIsAFK(unit) then
+		if T.IsAFK(unit) then
 			collectgarbage("collect")
 		end
 	end

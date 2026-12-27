@@ -151,3 +151,17 @@ T.UnitAura = function(unitToken, index, filter)
 
 	return AuraUtil.UnpackAuraData(auraData)
 end
+
+-- AFK/DND status, false when unknown: clients with secret values hide it while chat is
+-- locked down (boss fights, PvP matches...), and addon code can't test a secret boolean.
+local KnownTrue = function(Value)
+	return not (issecretvalue and issecretvalue(Value)) and Value == true
+end
+
+T.IsAFK = function(Unit)
+	return KnownTrue(UnitIsAFK(Unit))
+end
+
+T.IsDND = function(Unit)
+	return KnownTrue(UnitIsDND(Unit))
+end
